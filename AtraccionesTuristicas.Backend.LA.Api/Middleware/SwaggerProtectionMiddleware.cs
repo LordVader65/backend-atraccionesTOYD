@@ -32,6 +32,13 @@ public sealed class SwaggerProtectionMiddleware
             return;
         }
 
+        var requireApiKey = _configuration.GetValue("Swagger:RequireApiKey", true);
+        if (!requireApiKey)
+        {
+            await _next(context);
+            return;
+        }
+
         var expectedKey = _configuration["Swagger:ApiKey"];
         if (string.IsNullOrWhiteSpace(expectedKey))
         {

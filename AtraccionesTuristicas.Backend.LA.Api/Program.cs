@@ -33,12 +33,19 @@ app.UseForwardedHeaders(forwardedHeadersOptions);
 var swaggerEnabled = app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger:Enabled");
 if (swaggerEnabled)
 {
+    var requireSwaggerApiKey = app.Configuration.GetValue("Swagger:RequireApiKey", true);
     var swaggerApiKey = app.Configuration["Swagger:ApiKey"];
-    var swaggerConfigured = app.Environment.IsDevelopment() || !string.IsNullOrWhiteSpace(swaggerApiKey);
+    var swaggerConfigured = app.Environment.IsDevelopment() ||
+        !requireSwaggerApiKey ||
+        !string.IsNullOrWhiteSpace(swaggerApiKey);
 
     if (swaggerConfigured)
     {
-        app.UseMiddleware<SwaggerProtectionMiddleware>();
+        if (requireSwaggerApiKey)
+        {
+            app.UseMiddleware<SwaggerProtectionMiddleware>();
+        }
+
         app.UseCustomSwagger();
     }
 }
