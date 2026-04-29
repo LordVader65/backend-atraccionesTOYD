@@ -3,6 +3,8 @@ using Asp.Versioning;
 using AtraccionesTuristicas.Backend.LA.Api.Models.Atracciones;
 using AtraccionesTuristicas.Backend.LA.Api.Models.Common;
 using AtraccionesTuristicas.Backend.LA.Business.DTOs.Atraccion;
+using AtraccionesTuristicas.Backend.LA.Business.DTOs.Horario;
+using AtraccionesTuristicas.Backend.LA.Business.DTOs.Ticket;
 using AtraccionesTuristicas.Backend.LA.Business.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 
@@ -14,10 +16,17 @@ namespace AtraccionesTuristicas.Backend.LA.Api.Controllers.V1;
 public class AtraccionesController : ControllerBase
 {
     private readonly IAtraccionService _atraccionService;
+    private readonly ITicketService _ticketService;
+    private readonly IHorarioService _horarioService;
 
-    public AtraccionesController(IAtraccionService atraccionService)
+    public AtraccionesController(
+        IAtraccionService atraccionService,
+        ITicketService ticketService,
+        IHorarioService horarioService)
     {
         _atraccionService = atraccionService;
+        _ticketService = ticketService;
+        _horarioService = horarioService;
     }
 
     [HttpGet]
@@ -97,7 +106,16 @@ public class AtraccionesController : ControllerBase
                 path: HttpContext.Request.Path));
         }
 
-        var data = MapToDetalleApiModel(response);
+        var tickets = await _ticketService.ListarDisponiblesPorAtraccionAsync(response.AtraccionId, cancellationToken);
+        var fechaDesde = DateOnly.FromDateTime(DateTime.UtcNow.Date);
+        var fechaHasta = fechaDesde.AddMonths(6);
+        var horarios = await _horarioService.ListarDisponiblesAsync(
+            response.AtraccionId,
+            fechaDesde,
+            fechaHasta,
+            cancellationToken);
+
+        var data = MapToDetalleApiModel(response, tickets, horarios);
 
         var envelope = new ApiEnvelope<AtraccionDetalleApiModel>
         {
@@ -194,8 +212,18 @@ public class AtraccionesController : ControllerBase
         };
     }
 
-    private static AtraccionDetalleApiModel MapToDetalleApiModel(AtraccionResponse response)
+    private static AtraccionDetalleApiModel MapToDetalleApiModel(
+        AtraccionResponse response,
+        IReadOnlyCollection<TicketResponse> tickets,
+        IReadOnlyCollection<HorarioResponse> horarios)
     {
+        var horariosDisponibles = horarios
+            .Where(x => string.Equals(x.Estado, "A", StringComparison.OrdinalIgnoreCase) && x.CuposDisponibles > 0)
+            .OrderBy(x => x.Fecha)
+            .ThenBy(x => x.HoraInicio)
+            .Take(10)
+            .ToList();
+
         return new AtraccionDetalleApiModel
         {
             Id = response.AtraccionGuid,
@@ -234,8 +262,43 @@ public class AtraccionesController : ControllerBase
             PuntoEncuentro = response.PuntoEncuentro,
             IncluyeTransporte = response.IncluyeTransporte,
             IncluyeAcompaniante = response.IncluyeAcompaniante,
-            Tickets = Array.Empty<AtraccionTicketApiModel>(),
-            HorariosProximos = Array.Empty<AtraccionHorarioApiModel>()
+            Tickets = tickets
+                .Where(x => string.Equals(x.Estado, "A", StringComparison.OrdinalIgnoreCase))
+                .Select(MapTicket)
+                .ToList(),
+            HorariosProximos = horariosDisponibles
+                .Select(MapHorario)
+                .ToList()
+        };
+    }
+
+    private static AtraccionTicketApiModel MapTicket(TicketResponse ticket)
+    {
+        return new AtraccionTicketApiModel
+        {
+            Id = ticket.TicketGuid.ToString(),
+            Guid = ticket.TicketGuid,
+            Titulo = ticket.Titulo,
+            Descripcion = ticket.Descripcion,
+            Precio = ticket.Precio,
+            Moneda = ticket.Moneda,
+            TipoParticipante = ticket.TipoParticipante,
+            MinPorReserva = ticket.MinPorReserva,
+            MaxPorReserva = ticket.MaxPorReserva
+        };
+    }
+
+    private static AtraccionHorarioApiModel MapHorario(HorarioResponse horario)
+    {
+        return new AtraccionHorarioApiModel
+        {
+            Id = horario.HorarioGuid.ToString(),
+            Guid = horario.HorarioGuid,
+            Fecha = horario.Fecha,
+            HoraInicio = horario.HoraInicio,
+            HoraFin = horario.HoraFin,
+            CapacidadMaxima = horario.CapacidadMaxima,
+            CuposDisponibles = horario.CuposDisponibles
         };
     }
 

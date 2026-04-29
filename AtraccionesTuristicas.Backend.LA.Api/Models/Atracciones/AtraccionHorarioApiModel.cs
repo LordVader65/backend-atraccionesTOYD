@@ -4,15 +4,24 @@ namespace AtraccionesTuristicas.Backend.LA.Api.Models.Atracciones;
 
 public class AtraccionHorarioApiModel
 {
-    [JsonPropertyName("hor_fecha")]
+    [JsonPropertyName("id")]
+    public string Id { get; set; } = null!;
+
+    [JsonPropertyName("guid")]
+    public Guid Guid { get; set; }
+
+    [JsonPropertyName("fecha")]
     public DateOnly Fecha { get; set; }
 
-    [JsonPropertyName("hor_hora_inicio")]
+    [JsonPropertyName("hora_inicio")]
     public TimeOnly HoraInicio { get; set; }
 
-    [JsonPropertyName("hor_hora_fin")]
+    [JsonPropertyName("hora_fin")]
     public TimeOnly? HoraFin { get; set; }
 
-    [JsonPropertyName("cupos")]
-    public int Cupos { get; set; }
+    [JsonPropertyName("capacidad_maxima")]
+    public int CapacidadMaxima { get; set; }
+
+    [JsonPropertyName("cupos_disponibles")]
+    public int CuposDisponibles { get; set; }
 }
