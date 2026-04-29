@@ -1,5 +1,6 @@
 using AtraccionesTuristicas.Backend.LA.Api.Extensions;
 using AtraccionesTuristicas.Backend.LA.Api.Middleware;
+using Microsoft.AspNetCore.HttpOverrides;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -17,9 +18,29 @@ var app = builder.Build();
 // Configure the HTTP request pipeline.
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
-if (app.Environment.IsDevelopment())
+var forwardedHeadersOptions = new ForwardedHeadersOptions
 {
-    app.UseCustomSwagger();
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+    ForwardLimit = null
+};
+
+// Render runs behind a proxy/load-balancer; trust forwarded headers from the platform.
+forwardedHeadersOptions.KnownIPNetworks.Clear();
+forwardedHeadersOptions.KnownProxies.Clear();
+
+app.UseForwardedHeaders(forwardedHeadersOptions);
+
+var swaggerEnabled = app.Environment.IsDevelopment() || app.Configuration.GetValue<bool>("Swagger:Enabled");
+if (swaggerEnabled)
+{
+    var swaggerApiKey = app.Configuration["Swagger:ApiKey"];
+    var swaggerConfigured = app.Environment.IsDevelopment() || !string.IsNullOrWhiteSpace(swaggerApiKey);
+
+    if (swaggerConfigured)
+    {
+        app.UseMiddleware<SwaggerProtectionMiddleware>();
+        app.UseCustomSwagger();
+    }
 }
 
 app.UseHttpsRedirection();
@@ -30,5 +51,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+
+app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
 app.Run();
